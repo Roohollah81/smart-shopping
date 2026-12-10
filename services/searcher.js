@@ -1067,41 +1067,84 @@ function extractDigikalaImages(p) {
   return urls;
 }
 
+// ─── هدرهای الزامی دیجی‌کالا (v2 discovery) ───
+const DIGIKALA_HEADERS = {
+  Accept: "application/json, text/plain, */*",
+  "Accept-Language": "fa-IR,fa;q=0.9,en;q=0.8",
+  "X-Web-Optimize-Response": "1",
+  "X-Web-Client": "desktop",
+  "X-Web-Client-Id": "web",
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  Origin: "https://www.digikala.com",
+  Referer: "https://www.digikala.com/",
+};
+
 async function searchDigikala(query, limit = 20) {
   try {
-    const response = await axios.get("https://api.digikala.com/v1/search/", {
-      params: { q: query, page: 1 },
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        Accept: "application/json",
+    const response = await axios.get(
+      "https://api.digikala.com/discovery/api/v2/search",
+      {
+        params: { q: query, page: 1, columns_per_page: 1 },
+        headers: DIGIKALA_HEADERS,
+        timeout: 15000,
+        validateStatus: () => true,
       },
-      timeout: 15000,
-    });
-    const products = response.data?.data?.products || [];
-    const sliced = products.slice(0, limit);
+    );
 
-    log("OK", "Digikala", `${sliced.length} products`);
+    if (response.status !== 200) {
+      log("ERR", "Digikala", `HTTP ${response.status}`);
+      return [];
+    }
+
+    // ─── پیدا کردن widget بیرونی ───
+    const widgets = response.data?.data?.widgets || [];
+    const outer = widgets.find((w) => w.type === "vertical_product_listing");
+
+    if (!outer) {
+      log("WARN", "Digikala", "no vertical_product_listing widget");
+      return [];
+    }
+
+    // ─── محصولات داخل outer.data.widgets هستن ───
+    const innerWidgets = outer.data?.widgets || [];
+    const productWidgets = innerWidgets.filter(
+      (w) => w.type === "product" && w.data && w.data.title_fa,
+    );
+
+    if (productWidgets.length === 0) {
+      log(
+        "WARN",
+        "Digikala",
+        `no product widgets (inner count: ${innerWidgets.length})`,
+      );
+      return [];
+    }
+
+    const products = productWidgets.map((w) => w.data);
+    log("OK", "Digikala", `${products.length} products`);
+
+    const sliced = products.slice(0, limit);
 
     return sliced.map((p) => {
       const imgs = extractDigikalaImages(p);
 
-      // ─── منطق جدید برای ساخت لینک مطمئن ───
+      // ─── ساخت لینک محصول (url ممکنه آبجکت باشه) ───
       let productLink = null;
-
-      // ۱. اولویت با لینک مستقیم API
-      if (p.url && typeof p.url === "string" && p.url.startsWith("http")) {
+      if (typeof p.url === "string" && p.url.startsWith("http")) {
         productLink = p.url;
-      }
-      // ۲. اگر لینک نبود، با ID بساز
-      else if (p.id) {
+      } else if (p.url?.uri) {
+        productLink = `https://www.digikala.com${p.url.uri}`;
+      } else if (p.url?.url) {
+        productLink = p.url.url.startsWith("http")
+          ? p.url.url
+          : `https://www.digikala.com${p.url.url}`;
+      } else if (p.id) {
         const cleanId = String(p.id).replace(/[^\d]/g, "");
         if (cleanId) {
           productLink = `https://www.digikala.com/product/dkp-${cleanId}/`;
         }
       }
-
-      // ۳. اگر هیچ‌کدام نبود، به صفحه جستجو هدایت کن
       if (!productLink) {
         productLink = `https://www.digikala.com/search/?q=${encodeURIComponent(p.title_fa || "")}`;
       }
@@ -1117,15 +1160,18 @@ async function searchDigikala(query, limit = 20) {
             ),
             10,
           ) / 10,
-        link: productLink, // ← استفاده از لینک مطمئن
+        link: productLink,
         image: imgs[0] || null,
         images: imgs,
         productId: p.id,
       };
     });
   } catch (error) {
-    log("ERR", "Digikala", error.message);
-    throw error;
+    const msg = error.response
+      ? `HTTP ${error.response.status}: ${JSON.stringify(error.response.data).slice(0, 200)}`
+      : error.message;
+    log("ERR", "Digikala", msg);
+    return [];
   }
 }
 

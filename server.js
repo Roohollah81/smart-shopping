@@ -889,6 +889,9 @@ async function fetchDigikalaAutocomplete(q) {
         "Accept-Language": "fa-IR,fa;q=0.9,en;q=0.8",
         Referer: "https://www.digikala.com/",
         Origin: "https://www.digikala.com",
+        "X-Web-Optimize-Response": "1",
+        "X-Web-Client": "desktop",
+        "X-Web-Client-Id": "web",
       },
       timeout: 4500,
       validateStatus: () => true,
@@ -1532,7 +1535,7 @@ async function renderAdminPage(req) {
         .container { max-width: 1200px; margin: 0 auto; }
         .header {
           display: flex; align-items: center; justify-content: space-between;
-          flex-wrap: nowrap; gap: 0.75rem;
+          flex-wrap: wrap; gap: 0.75rem;
           position: sticky; top: 0; z-index: 100;
           padding: 0.75rem 1rem; margin: -1.5rem -1rem 1.5rem;
           background: color-mix(in srgb, var(--bg) 88%, transparent);
@@ -1770,18 +1773,27 @@ async function renderAdminPage(req) {
         .empty { text-align: center; padding: 3rem; color: var(--text-muted); font-size: 0.9rem; }
         .limit-info { margin-top: 1rem; text-align: center; color: var(--text-muted); font-size: 0.8rem; }
         .admin-datetime {
-          display: inline-flex; align-items: center; gap: 0.5rem;
-          padding: 0.45rem 0.75rem; background: var(--bg);
+          display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem;
+          padding: 0.45rem 1rem; background: var(--bg);
           border: 1.5px solid var(--border); border-radius: 0.6rem;
           font-size: 0.78rem; font-weight: 700; white-space: nowrap;
         }
         .admin-datetime #admin-time {
           color: var(--primary); font-variant-numeric: tabular-nums;
-          letter-spacing: 0.5px; padding-inline-start: 0.5rem;
+          letter-spacing: 0.5px; padding-inline-start: 0.75rem; /* فاصله از خط عمودی بیشتر شد */
           border-inline-start: 1.5px solid var(--border);
         }
         .admin-datetime #admin-date { color: var(--text-muted); }
-        @media (max-width: 900px) { .admin-datetime { display: none; } }
+        @media (max-width: 900px) {
+          .admin-datetime {
+            display: flex !important;
+            flex: 1 1 100%;
+            justify-content: center !important; /* این خط باعث میشه محتویات دقیقا وسط باشن */
+            gap: 1rem; /* فاصله بیشتر بین تاریخ و ساعت در موبایل */
+            order: 3;
+            margin-top: 0.25rem;
+          }
+        }
         .visits-toast {
           position: fixed; top: 100px; left: 50%;
           transform: translateX(-50%) translateY(-100px);
@@ -1947,11 +1959,11 @@ async function renderAdminPage(req) {
               <span class="subtitle">پنل مدیریت جستجوها</span>
             </div>
           </div>
+          <span class="admin-datetime" id="admin-datetime">
+            <span id="admin-date">—</span>
+            <span id="admin-time">—</span>
+          </span>
           <div class="header-actions">
-            <span class="admin-datetime" id="admin-datetime">
-              <span id="admin-date">—</span>
-              <span id="admin-time">—</span>
-            </span>
             <button class="btn btn-theme" id="theme-btn">🌙</button>
             <a href="/admin/logout" class="btn btn-logout">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
