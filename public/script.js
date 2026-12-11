@@ -1382,10 +1382,13 @@ function renderAutocomplete(items, query) {
         .join(" ");
 
       return `
-        <button class="autocomplete-item" type="button" data-value="${escapeHtml(full)}">
+        <div class="autocomplete-item" data-value="${escapeHtml(full)}">
           <span class="autocomplete-icon">🔍</span>
           <span class="autocomplete-text">${html}</span>
-        </button>
+          <button class="accept-suggestion-btn" type="button" title="انتخاب این پیشنهاد" style="color: #10b981; background: transparent; border: none; cursor: pointer; padding: 4px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </button>
+        </div>
       `;
     })
     .join("");
@@ -1468,6 +1471,17 @@ function setAutocompleteLoading(isLoading) {
   iconEl.classList.toggle("loading", isLoading);
 }
 
+// 🎯 لیسنر جدید برای دکمه Enter (فقط به سبد خرید اضافه می‌کند)
+itemInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault(); // جلوگیری از رفتار پیش‌فرض
+    hideAutocomplete(); // بستن لیست پیشنهادات
+
+    // فقط و فقط تابع addItem را صدا بزن (بدون سرچ)
+    addItem();
+  }
+});
+
 // لیسنر input
 itemInput.addEventListener("input", () => {
   const val = itemInput.value.trim();
@@ -1524,10 +1538,14 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  // 🎯 بررسی کلیک روی متن پیشنهاد یا دکمه تیک سبز (هر دو کار می‌کنند)
   const acItem = e.target.closest(".autocomplete-item");
   if (!acItem) return;
+
+  // (دکمه‌های بله/خیر برای تصحیح غلط املایی در بالاتر هندل شده‌اند)
   e.preventDefault();
   e.stopPropagation();
+
   const val = acItem.dataset.value;
   const isCorrection = acItem.dataset.correction === "1";
   if (!val) return;
@@ -1536,7 +1554,7 @@ document.addEventListener("click", (e) => {
   if (clearInputBtn) clearInputBtn.classList.remove("hidden");
 
   if (isCorrection) {
-    // ─── تصحیح: بذار تو باکس بمونه و پیشنهادهای جدید رو بیار ───
+    // ─── حالت تصحیح غلط املایی: بذار تو باکس بمونه و پیشنهادهای جدید رو بیار ───
     hideAutocomplete();
     itemInput.focus();
 
@@ -1547,7 +1565,7 @@ document.addEventListener("click", (e) => {
       fetchAutocomplete(val);
     }, 100);
   } else {
-    // ─── حالت عادی: اضافه به سبد ───
+    // ─── حالت عادی: چه روی متن کلیک بشه چه روی تیک سبز، به سبد اضافه میشه ───
     hideAutocomplete();
     addItem();
   }
@@ -1557,9 +1575,19 @@ document.addEventListener("click", (e) => {
 if (clearInputBtn) {
   clearInputBtn.addEventListener("click", (e) => {
     e.preventDefault();
+    e.stopPropagation();
+
+    // 🎯 پاک کردن کامل استیت و متن
     itemInput.value = "";
     clearInputBtn.classList.add("hidden");
     hideAutocomplete();
+
+    // اطمینان از خالی شدن کامل DOM پیشنهادات
+    if (autocompleteBox) {
+      autocompleteBox.innerHTML = "";
+      autocompleteBox.classList.add("hidden");
+    }
+
     itemInput.focus();
   });
 }
@@ -1725,10 +1753,18 @@ function initStickyHeader() {
     } else {
       stickyHeader.classList.remove("visible");
     }
-    if (topSort && !topSort.classList.contains("hidden")) {
+    if (
+      topSort &&
+      !topSort.classList.contains("hidden") &&
+      topSort.style.display !== "none"
+    ) {
       const r = topSort.getBoundingClientRect();
-      if (r.bottom < 0) stickySort.classList.remove("hidden");
-      else stickySort.classList.add("hidden");
+      if (r.bottom < 0) {
+        stickySort.classList.remove("hidden");
+        stickySort.style.display = ""; // 🎯 این خط باعث می‌شود فیلتر در نوار چسبنده دیده شود
+      } else {
+        stickySort.classList.add("hidden");
+      }
     } else {
       stickySort.classList.add("hidden");
     }
@@ -2142,6 +2178,13 @@ async function search() {
 
   showSkeleton();
 
+  // 🎯 مخفی کردن فیلترها هنگام جستجوی جدید
+  const topSortEl = document.getElementById("top-sort");
+  if (topSortEl) topSortEl.style.display = "none";
+
+  const stickySortEl = document.getElementById("sticky-sort");
+  if (stickySortEl) stickySortEl.style.display = "none";
+
   const searchStartTime = Date.now();
 
   try {
@@ -2365,8 +2408,20 @@ function renderResults(data) {
 
   // ─── نمایش sort فقط اگه معنی‌دار باشه ───
   const topSort = document.getElementById("top-sort");
+  const stickySort = document.getElementById("sticky-sort"); // 🎯 اضافه شد
+
   if (topSort) {
-    topSort.classList.toggle("hidden", !isSortUseful(basketComparison));
+    if (isSortUseful(basketComparison)) {
+      topSort.classList.remove("hidden");
+      topSort.style.display = ""; // نمایش مجدد
+
+      // 🎯 پاک کردن استایل درون‌خطی نوار چسبنده
+      if (stickySort) stickySort.style.display = "";
+    } else {
+      topSort.classList.add("hidden");
+      topSort.style.display = "none";
+      if (stickySort) stickySort.style.display = "none";
+    }
   }
   // مخفی کردن Empty State وقتی نتیجه داریم
   if (emptyState) emptyState.classList.add("hidden");

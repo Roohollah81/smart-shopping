@@ -542,7 +542,9 @@ app.post("/api/compare", async (req, res) => {
       })),
     ),
   );
-  const correctedItems = corrections.map((c) => c.corrected);
+
+  // 🎯 تغییر مهم: به جای کلمات تصحیح شده، دقیقاً از خود کلمات سبد خرید استفاده می‌کنیم
+  const correctedItems = items;
 
   // لاگ
   const changedCount = corrections.filter((c) => c.changed).length;
@@ -557,6 +559,7 @@ app.post("/api/compare", async (req, res) => {
   }
 
   try {
+    // حالا دقیقاً همون متن کاربر (پاک‌کن اتودی) به فروشگاه‌ها فرستاده میشه
     const result = await compareBasket(correctedItems, {
       batchId: _batch?.id || null,
       batchIndex: _batch?.index || null,
